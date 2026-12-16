@@ -1,0 +1,1813 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SUPER GIUSEPPE – LA MISSIONE DEL TERMOMETRO</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@800;900&display=swap" rel="stylesheet">
+  <style>
+    /* STAMPATO MAIUSCOLO OBBLIGATORIO E ACCESSIBILITÀ TOTALE */
+    * {
+      box-sizing: border-box;
+      text-transform: uppercase !important;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Nunito', sans-serif;
+      background: #0F172A;
+    }
+
+    .font-game {
+      font-family: 'Fredoka', sans-serif;
+      letter-spacing: 0.03em;
+    }
+
+    /* CANVAS 3D A SCHERMO INTERO */
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      touch-action: none;
+    }
+
+    /* LAYER UI SOPRA IL MONDO 3D (LASCIA LIBERO IL CENTRO PER ESPLORARE E INTERAGIRE) */
+    #ui-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px;
+    }
+
+    .interactive-panel {
+      pointer-events: auto;
+    }
+
+    /* PULSANTI STILE VIDEOGIOCO EDUCATIVO */
+    .btn-game {
+      transition: transform 0.12s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.12s ease, background-color 0.2s ease;
+      cursor: pointer;
+    }
+    .btn-game:active:not(:disabled) {
+      transform: translateY(4px) scale(0.98);
+    }
+    .btn-game:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+
+    @keyframes gentleShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-6px); }
+      50% { transform: translateX(6px); }
+      75% { transform: translateX(-4px); }
+    }
+    .gentle-shake {
+      animation: gentleShake 0.4s ease-in-out;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65); }
+      50% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0); }
+    }
+    .pulse-start {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- CONTENITORE MONDO 3D WEBGL -->
+  <div id="webgl-container"></div>
+
+  <!-- INTERFACCIA SOVRAPPOSTA ORDINATA -->
+  <div id="ui-layer">
+
+    <!-- BARRA SUPERIORE DI CONTROLLO (AUDIO, LIVELLO, CAMERA) -->
+    <header id="top-bar" class="hidden interactive-panel w-full max-w-6xl mx-auto bg-white/95 backdrop-blur-md border-4 border-sky-500 rounded-3xl shadow-xl px-3 py-2 sm:px-5 sm:py-2.5 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2 sm:gap-3">
+        <span id="badge-level" class="bg-amber-400 text-slate-950 font-game font-bold text-sm sm:text-lg px-3 py-1 rounded-2xl border-2 border-amber-600">
+          LIVELLO 1
+        </span>
+        <span id="badge-step" class="bg-sky-100 text-sky-950 font-black text-xs sm:text-base px-3 py-1 rounded-2xl border-2 border-sky-300">
+          MISSIONE 1 DI 12
+        </span>
+        <span class="hidden sm:inline-flex items-center gap-1 bg-yellow-100 border-2 border-yellow-400 text-amber-900 font-game font-bold text-base px-3 py-1 rounded-2xl">
+          ⭐ <span id="badge-stars">0</span>
+        </span>
+      </div>
+
+      <!-- CONTROLLI VOCE E VISUALE 3D -->
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button id="btn-replay" onclick="replayVoicePrompt()" class="btn-game bg-indigo-600 hover:bg-indigo-500 text-white font-game font-bold text-sm sm:text-lg px-3.5 py-2 rounded-2xl border-b-4 border-indigo-800 shadow-md flex items-center gap-1.5">
+          <span>RIASCOLTA</span>
+          <span class="text-lg sm:text-xl">🔊</span>
+        </button>
+
+        <button id="btn-speed" onclick="toggleVoiceSpeed()" class="btn-game bg-sky-100 hover:bg-sky-200 text-sky-950 font-black text-xs sm:text-sm px-3 py-2.5 rounded-2xl border-2 border-sky-400">
+          VOCE: LENTA
+        </button>
+
+        <button onclick="resetCameraView()" class="btn-game bg-teal-100 hover:bg-teal-200 text-teal-950 font-black text-xs sm:text-sm px-3 py-2.5 rounded-2xl border-2 border-teal-400" title="CENTRA LA VISUALE 3D">
+          🎥 CENTRA 3D
+        </button>
+      </div>
+    </header>
+
+    <!-- BANNER AVVISO SE VOCE NON DISPONIBILE SUL BROWSER/DISPOSITIVO -->
+    <div id="voice-fallback-banner" class="hidden interactive-panel w-full max-w-4xl mx-auto mt-2 bg-amber-100 border-4 border-amber-500 rounded-2xl p-3 text-slate-950 shadow-lg">
+      <div class="font-game font-bold text-base sm:text-lg text-amber-900">
+        ⚠️ VOCE NARRANTE DI SISTEMA NON DISPONIBILE IN QUESTA FINESTRA
+      </div>
+      <div class="text-xs sm:text-sm font-extrabold mt-0.5">
+        SOLUZIONE ALTERNATIVA: PUOI GIOCARE LEGGENDO I FUMETTI GRANDI QUI SOTTO CON I SEGNALI SONORI, OPPURE APRI QUESTO FILE DIRETTAMENTE IN SAFARI O CHROME SUL TUO MAC O TABLET PER ATTIVARE LA VOCE ITALIANA.
+      </div>
+    </div>
+
+    <!-- AREA CENTRALE (MESSAGGI WEBGL / SCHERMATA INIZIALE / SCHERMATA FINALE) -->
+    <main id="center-overlay" class="w-full max-w-4xl mx-auto my-auto flex flex-col items-center justify-center">
+      <!-- RIEMPITO DINAMICAMENTE QUANDO SERVE -->
+    </main>
+
+    <!-- PANNELLO INFERIORE DI GIOCO (FUMETTO ROBOT + RISPOSTE / CONTROLLI TERMOMETRO) -->
+    <section id="bottom-hud" class="hidden interactive-panel w-full max-w-6xl mx-auto flex flex-col gap-2.5">
+      <!-- RIEMPITO DINAMICAMENTE DURANTE LE 12 MISSIONI -->
+    </section>
+
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. SISTEMA VOCE NARRANTE ITALIANA ROBUSTO (CHROME, SAFARI, MAC, IPAD, TABLET)
+       ========================================================================== */
+    window._currentUtterance = null; // RIFERIMENTO GLOBALE ANTI-GARBAGE COLLECTION
+
+    const SpeechController = {
+      supported: ('speechSynthesis' in window) && ('SpeechSynthesisUtterance' in window),
+      unlocked: false,
+      hasError: false,
+      slowMode: true, // PARTENZA LEGGERMENTE LENTA E CHIARA PER GIUSEPPE
+      italianVoice: null,
+      lastFullText: "",
+      queue: [],
+      isSpeakingQueue: false,
+
+      init() {
+        if (!this.supported) {
+          this.showFallbackBanner();
+          return;
+        }
+        const pickVoice = () => {
+          try {
+            const voices = window.speechSynthesis.getVoices() || [];
+            if (voices.length > 0) {
+              // Priorità alle voci italiane naturali su macOS / iOS / Chrome
+              const preferredNames = ['alice', 'luca', 'federica', 'paola', 'google italiano', 'elsa', 'cosimo'];
+              this.italianVoice =
+                voices.find(v => v.lang && v.lang.toLowerCase().startsWith('it') && preferredNames.some(n => v.name.toLowerCase().includes(n))) ||
+                voices.find(v => v.lang && v.lang.toLowerCase().startsWith('it')) ||
+                null;
+            }
+          } catch (e) {
+            // Su alcuni browser sandbox getVoices() può lanciare eccezioni: usiamo lang = 'it-IT'
+          }
+        };
+        pickVoice();
+        if (typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
+          window.speechSynthesis.onvoiceschanged = pickVoice;
+        }
+      },
+
+      showFallbackBanner() {
+        this.hasError = true;
+        const banner = document.getElementById('voice-fallback-banner');
+        if (banner) banner.classList.remove('hidden');
+      },
+
+      // Converte simboli e numeri negativi/positivi in italiano perfetto
+      normalizeItalianText(raw) {
+        if (!raw) return "";
+        let txt = String(raw);
+        // Rimuove emoji
+        txt = txt.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, " ");
+        // Sostituisce meno tipografico (−) e trattino (-) davanti a cifre
+        txt = txt.replace(/[−-]\s*(\d+)/g, "MENO $1");
+        // Sostituisce segno + davanti a cifre
+        txt = txt.replace(/\+\s*(\d+)/g, "PIÙ $1");
+        // Sostituisce °C e °
+        txt = txt.replace(/°\s*C/gi, " GRADI CELSIUS");
+        txt = txt.replace(/°/g, " GRADI");
+        // Pulizia spazi
+        txt = txt.replace(/\s+/g, " ").trim();
+        return txt;
+      },
+
+      // Spezza testi lunghi in frasi brevi per prevenire blocchi di Chrome/Safari
+      splitIntoChunks(text) {
+        const normalized = this.normalizeItalianText(text);
+        if (!normalized) return [];
+        const parts = normalized.split(/(?<=[.!?])\s+/);
+        return parts.map(p => p.trim()).filter(Boolean);
+      },
+
+      // SBLOCCO SINCRONO NELL'EVENTO CLICK DELL'UTENTE
+      unlockAndSpeak(text) {
+        this.unlocked = true;
+        this.speak(text, true, true);
+      },
+
+      speak(text, saveAsLast = true, isUserGesture = false) {
+        if (saveAsLast && text) {
+          this.lastFullText = text;
+        }
+        if (!this.supported) {
+          this.showFallbackBanner();
+          return;
+        }
+
+        try {
+          // Cancella eventuali code e audio attivi senza sovrapposizioni
+          this.queue = [];
+          this.isSpeakingQueue = false;
+          window.speechSynthesis.cancel();
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+
+          const chunks = this.splitIntoChunks(text);
+          if (chunks.length === 0) return;
+
+          this.queue = chunks;
+          this.playNextChunk(isUserGesture);
+        } catch (err) {
+          this.showFallbackBanner();
+        }
+      },
+
+      playNextChunk(isImmediate = false) {
+        if (this.queue.length === 0) {
+          this.isSpeakingQueue = false;
+          window._currentUtterance = null;
+          return;
+        }
+
+        this.isSpeakingQueue = true;
+        const phrase = this.queue.shift();
+
+        try {
+          const utter = new SpeechSynthesisUtterance(phrase);
+          window._currentUtterance = utter; // Evita garbage collection su Chrome/Safari
+          utter.lang = 'it-IT';
+          if (this.italianVoice) {
+            utter.voice = this.italianVoice;
+          }
+          utter.rate = this.slowMode ? 0.85 : 0.98;
+          utter.pitch = 1.06;
+          utter.volume = 1.0;
+
+          utter.onend = () => {
+            if (this.queue.length > 0) {
+              this.playNextChunk(false);
+            } else {
+              this.isSpeakingQueue = false;
+              window._currentUtterance = null;
+            }
+          };
+
+          utter.onerror = (event) => {
+            // Ignora 'interrupted' o 'canceled' causati dal nostro stesso cancel()
+            if (event && (event.error === 'interrupted' || event.error === 'canceled')) {
+              return;
+            }
+            this.isSpeakingQueue = false;
+            this.showFallbackBanner();
+          };
+
+          window.speechSynthesis.speak(utter);
+          if (window.speechSynthesis.paused) {
+            window.speechSynthesis.resume();
+          }
+        } catch (e) {
+          this.showFallbackBanner();
+        }
+      },
+
+      stop() {
+        this.queue = [];
+        this.isSpeakingQueue = false;
+        if (this.supported) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch (e) {}
+        }
+      }
+    };
+
+    /* ==========================================================================
+       2. EFFETTI SONORI DELICATI WEB AUDIO API (RINFORZO NON INVADENTE)
+       ========================================================================== */
+    const GentleAudio = {
+      ctx: null,
+      unlock() {
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') {
+            this.ctx.resume();
+          }
+        } catch (e) {}
+      },
+      playSuccess() {
+        this.unlock();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.50]; // DO MI SOL DO
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime + i * 0.09);
+          gain.gain.setValueAtTime(0.11, this.ctx.currentTime + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + i * 0.09 + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(this.ctx.currentTime + i * 0.09);
+          osc.stop(this.ctx.currentTime + i * 0.09 + 0.36);
+        });
+      },
+      playRetry() {
+        this.unlock();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(290, this.ctx.currentTime + 0.25);
+        gain.gain.setValueAtTime(0.08, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.28);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.29);
+      },
+      playStepTick() {
+        this.unlock();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(580, this.ctx.currentTime);
+        gain.gain.setValueAtTime(0.04, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.06);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.07);
+      }
+    };
+
+    /* ==========================================================================
+       3. CONTENUTI DIDATTICI DEI 3 LIVELLI (12 MISSIONI + MEDAGLIA FINALE)
+       ========================================================================== */
+    const MISSIONS = [
+      // ---------------- LIVELLO 1: CALDO O FREDDO? ----------------
+      {
+        level: 1,
+        levelName: "LIVELLO 1: CALDO O FREDDO?",
+        type: "level1",
+        env: "snow",
+        temp: -10,
+        tempText: "−10 °C",
+        sceneLabel: "PAESAGGIO INNEVATO: −10 °C",
+        question: "GUARDA LA NEVE E IL TERMOMETRO A −10 °C. COME È LA TEMPERATURA?",
+        options: [
+          { id: "A", text: "FA MOLTO FREDDO", icon: "❄️", correct: true, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "B", text: "FA MOLTO CALDO", icon: "☀️", correct: false, color: "bg-orange-500 hover:bg-orange-400 border-orange-700 text-white" },
+          { id: "C", text: "È TIEPIDO", icon: "🌤️", correct: false, color: "bg-amber-500 hover:bg-amber-400 border-amber-700 text-white" }
+        ],
+        successSpeech: "BRAVISSIMO GIUSEPPE! CON LA NEVE A −10 °C FA MOLTO FREDDO!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA IL PUPAZZO DI NEVE E IL TERMOMETRO SOTTO ZERO."
+      },
+      {
+        level: 1,
+        levelName: "LIVELLO 1: CALDO O FREDDO?",
+        type: "level1",
+        env: "lake",
+        temp: -5,
+        tempText: "−5 °C",
+        sceneLabel: "LAGO GHIACCIATO: −5 °C",
+        question: "IL LAGO È GHIACCIATO A −5 °C. COME È LA TEMPERATURA?",
+        options: [
+          { id: "A", text: "FA FREDDO (SOTTO ZERO)", icon: "🧊", correct: true, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "B", text: "FA CALDO", icon: "☀️", correct: false, color: "bg-orange-500 hover:bg-orange-400 border-orange-700 text-white" },
+          { id: "C", text: "FA CALDISSIMO", icon: "🔥", correct: false, color: "bg-red-600 hover:bg-red-500 border-red-800 text-white" }
+        ],
+        successSpeech: "ESATTO GIUSEPPE! A −5 °C L'ACQUA DEL LAGO GHIACCIA PERCHÉ FA FREDDO SOTTO ZERO!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA IL GHIACCIO SUL LAGO E IL NUMERO −5 °C."
+      },
+      {
+        level: 1,
+        levelName: "LIVELLO 1: CALDO O FREDDO?",
+        type: "level1",
+        env: "room",
+        temp: 20,
+        tempText: "+20 °C",
+        sceneLabel: "STANZA ACCOGLIENTE: +20 °C",
+        question: "SIAMO NELLA STANZA A +20 °C. COME È LA TEMPERATURA?",
+        options: [
+          { id: "A", text: "TEMPERATURA MITE (PIACEVOLE)", icon: "🏠", correct: true, color: "bg-emerald-600 hover:bg-emerald-500 border-emerald-800 text-white" },
+          { id: "B", text: "GELO POLARE", icon: "❄️", correct: false, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "C", text: "CALDO ESTREMO", icon: "🔥", correct: false, color: "bg-red-600 hover:bg-red-500 border-red-800 text-white" }
+        ],
+        successSpeech: "OTTIMO GIUSEPPE! IN CASA A +20 °C C'È UNA TEMPERATURA MITE E PIACEVOLE!",
+        retrySpeech: "RIPROVA GIUSEPPE! A +20 °C IN STANZA SI STA BENE, NON C'È GELO."
+      },
+      {
+        level: 1,
+        levelName: "LIVELLO 1: CALDO O FREDDO?",
+        type: "level1",
+        env: "beach",
+        temp: 30,
+        tempText: "+30 °C",
+        sceneLabel: "SPIAGGIA ESTIVA: +30 °C",
+        question: "SIAMO IN SPIAGGIA CON IL SOLE A +30 °C. COME È LA TEMPERATURA?",
+        options: [
+          { id: "A", text: "FA MOLTO CALDO", icon: "☀️", correct: true, color: "bg-orange-500 hover:bg-orange-400 border-orange-700 text-white" },
+          { id: "B", text: "FA MOLTO FREDDO", icon: "❄️", correct: false, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "C", text: "NEVICA", icon: "⛄", correct: false, color: "bg-indigo-600 hover:bg-indigo-500 border-indigo-800 text-white" }
+        ],
+        successSpeech: "FANTASTICO GIUSEPPE! IN SPIAGGIA A +30 °C FA MOLTO CALDO!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA IL SOLE ESTIVO E IL TERMOMETRO ALTO A +30 °C."
+      },
+
+      // ---------------- LIVELLO 2: LA SFIDA DEI GRADI ----------------
+      {
+        level: 2,
+        levelName: "LIVELLO 2: LA SFIDA DEI GRADI",
+        type: "level2",
+        tempA: -10,
+        labelA: "TERMOMETRO A: −10 °C",
+        tempB: -5,
+        labelB: "TERMOMETRO B: −5 °C",
+        question: "CONFRONTA I DUE TERMOMETRI. QUALE TEMPERATURA È PIÙ FREDDA?",
+        options: [
+          { id: "A", text: "−10 °C (TERMOMETRO A)", correct: true, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "B", text: "−5 °C (TERMOMETRO B)", correct: false, color: "bg-indigo-600 hover:bg-indigo-500 border-indigo-800 text-white" }
+        ],
+        successSpeech: "PERFETTO GIUSEPPE! −10 °C È PIÙ IN BASSO DI −5 °C, QUINDI È PIÙ FREDDA!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA QUALE COLONNINA SCENDE PIÙ IN BASSO SOTTO LO ZERO."
+      },
+      {
+        level: 2,
+        levelName: "LIVELLO 2: LA SFIDA DEI GRADI",
+        type: "level2",
+        tempA: -5,
+        labelA: "TERMOMETRO A: −5 °C",
+        tempB: 5,
+        labelB: "TERMOMETRO B: +5 °C",
+        question: "CONFRONTA −5 °C E +5 °C. QUALE TEMPERATURA È PIÙ FREDDA?",
+        options: [
+          { id: "A", text: "−5 °C (TERMOMETRO A)", correct: true, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" },
+          { id: "B", text: "+5 °C (TERMOMETRO B)", correct: false, color: "bg-orange-500 hover:bg-orange-400 border-orange-700 text-white" }
+        ],
+        successSpeech: "BRAVISSIMO GIUSEPPE! −5 °C È SOTTO ZERO, QUINDI È PIÙ FREDDA DI +5 °C!",
+        retrySpeech: "RIPROVA GIUSEPPE! CERCA LA TEMPERATURA CHE STA SOTTO ZERO."
+      },
+      {
+        level: 2,
+        levelName: "LIVELLO 2: LA SFIDA DEI GRADI",
+        type: "level2",
+        tempA: 0,
+        labelA: "TERMOMETRO A: 0 °C",
+        tempB: 20,
+        labelB: "TERMOMETRO B: +20 °C",
+        question: "CONFRONTA 0 °C E +20 °C. QUALE TEMPERATURA È PIÙ FREDDA?",
+        options: [
+          { id: "A", text: "0 °C (TERMOMETRO A)", correct: true, color: "bg-teal-600 hover:bg-teal-500 border-teal-800 text-white" },
+          { id: "B", text: "+20 °C (TERMOMETRO B)", correct: false, color: "bg-orange-500 hover:bg-orange-400 border-orange-700 text-white" }
+        ],
+        successSpeech: "ECCELLENTE GIUSEPPE! 0 °C È LA TEMPERATURA DEL GHIACCIO, MOLTO PIÙ FREDDA DI +20 °C!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA QUALE TERMOMETRO HA LA COLONNINA PIÙ BASSA."
+      },
+      {
+        level: 2,
+        levelName: "LIVELLO 2: LA SFIDA DEI GRADI",
+        type: "level2",
+        tempA: -2,
+        labelA: "TERMOMETRO A: −2 °C",
+        tempB: -8,
+        labelB: "TERMOMETRO B: −8 °C",
+        question: "CONFRONTA −2 °C E −8 °C. QUALE TEMPERATURA È PIÙ FREDDA?",
+        options: [
+          { id: "A", text: "−2 °C (TERMOMETRO A)", correct: false, color: "bg-indigo-600 hover:bg-indigo-500 border-indigo-800 text-white" },
+          { id: "B", text: "−8 °C (TERMOMETRO B)", correct: true, color: "bg-sky-600 hover:bg-sky-500 border-sky-800 text-white" }
+        ],
+        successSpeech: "GRANDE GIUSEPPE! −8 °C SCENDE PIÙ IN BASSO DI −2 °C, QUINDI È PIÙ FREDDA!",
+        retrySpeech: "RIPROVA GIUSEPPE! GUARDA BENE LE DUE COLONNINE SOTTO LO ZERO: QUALE SCENDE DI PIÙ?"
+      },
+
+      // ---------------- LIVELLO 3: IL TERMOMETRO MAGICO ----------------
+      {
+        level: 3,
+        levelName: "LIVELLO 3: IL TERMOMETRO MAGICO",
+        type: "level3",
+        targetTemp: 25,
+        targetLabel: "+25 °C",
+        startTemp: 0,
+        question: "SPOSTA IL LIQUIDO DEL TERMOMETRO 3D FINO A +25 °C!",
+        successSpeech: "STREPI-TOSO GIUSEPPE! HAI PORTATO IL TERMOMETRO 3D A +25 °C!",
+        retryHint: "PORTA IL LIQUIDO PIÙ IN ALTO O IN BASSO FINO A +25 °C"
+      },
+      {
+        level: 3,
+        levelName: "LIVELLO 3: IL TERMOMETRO MAGICO",
+        type: "level3",
+        targetTemp: -10,
+        targetLabel: "−10 °C",
+        startTemp: 0,
+        question: "PORTA IL LIQUIDO SOTTO ZERO FINO A −10 °C!",
+        successSpeech: "BRAVISSIMO GIUSEPPE! HAI IMPOSTATO −10 °C SOTTO ZERO ALLA PERFEZIONE!",
+        retryHint: "SCENDI SOTTO LO ZERO VERDE FINO A −10 °C"
+      },
+      {
+        level: 3,
+        levelName: "LIVELLO 3: IL TERMOMETRO MAGICO",
+        type: "level3",
+        targetTemp: 0,
+        targetLabel: "0 °C",
+        startTemp: 15,
+        question: "PORTA IL LIQUIDO ESATTAMENTE SULLO 0 °C!",
+        successSpeech: "PERFETTO GIUSEPPE! HAI FERMATO IL TERMOMETRO PROPRIO SULLO 0 °C!",
+        retryHint: "FERMA IL LIQUIDO SULLA LINEA DELLO 0 °C"
+      },
+      {
+        level: 3,
+        levelName: "LIVELLO 3: IL TERMOMETRO MAGICO",
+        type: "level3",
+        targetTemp: -15,
+        targetLabel: "−15 °C",
+        startTemp: 5,
+        question: "ULTIMA SFIDA! PORTA IL LIQUIDO FINO A −15 °C!",
+        successSpeech: "CAMPIONE GIUSEPPE! HAI RAGGIUNTO −15 °C E COMPLETATO IL LABORATORIO!",
+        retryHint: "SCENDI SOTTO ZERO FINO A −15 °C"
+      }
+    ];
+
+    /* ==========================================================================
+       4. STATO DEL GIOCO
+       ========================================================================== */
+    const State = {
+      phase: "start", // "start" | "play" | "victory"
+      missionIndex: 0,
+      stars: 0,
+      answered: false,
+      feedbackText: "",
+      feedbackStatus: "neutral", // "neutral" | "success" | "retry"
+      userTemp: 0,
+      webglSupported: true
+    };
+
+    function formatTemp(val) {
+      if (val === 0) return "0 °C";
+      return val > 0 ? `+${val} °C` : `−${Math.abs(val)} °C`;
+    }
+
+    function buildFullMissionSpeech(m) {
+      let text = `${m.levelName}. ${m.question} `;
+      if (m.options && m.options.length > 0) {
+        m.options.forEach((opt, idx) => {
+          text += `OPZIONE ${idx + 1}: ${opt.text}. `;
+        });
+      } else if (m.type === "level3") {
+        text += "TRASCINA IL CURSORE SUL TERMOMETRO 3D OPPURE USA I PULSANTI PIÙ CINQUE E MENO CINQUE, POI PREMI CONTROLLA LIVELLO.";
+      }
+      return text;
+    }
+
+    /* ==========================================================================
+       5. MOTORE 3D THREE.JS (LABORATORIO, ROBOT-SCIENZIATO, TERMOMETRI 3D, AMBIENTI, MEDAGLIA)
+       ========================================================================== */
+    const World3D = {
+      scene: null,
+      camera: null,
+      renderer: null,
+      raycaster: new THREE.Raycaster(),
+      pointer: new THREE.Vector2(),
+
+      // Gruppi principali 3D
+      labGroup: null,
+      robotGroup: null,
+      robotLeftArm: null,
+      robotRightArm: null,
+      robotHead: null,
+      robotAntennaBall: null,
+      envGroup: null,
+      thermoGroup: null,
+      medalGroup: null,
+
+      // Riferimenti termometri 3D attivi
+      activeThermometers: [], // Array di oggetti { group, liquidMesh, bulbMat, cursorMesh, minY, maxY, currentVal, targetVal }
+      interactiveThermo: null,
+
+      // Particelle animate (neve / onde / stelle)
+      snowParticles: null,
+      sunMesh: null,
+      waterMesh: null,
+
+      // Controllo camera orbitale dolce
+      camYaw: 0,
+      camPitch: 0.16,
+      targetYaw: 0,
+      targetPitch: 0.16,
+      isDraggingOrbit: false,
+      isDraggingThermo: false,
+      lastPointerX: 0,
+      lastPointerY: 0,
+      robotMood: "idle", // "idle" | "celebrate" | "encourage"
+      clock: new THREE.Clock(),
+
+      checkWebGL() {
+        try {
+          const canvas = document.createElement('canvas');
+          return !!(window.WebGLRenderingContext && (canvas.getContext('webgl') || canvas.getContext('experimental-webgl')));
+        } catch (e) {
+          return false;
+        }
+      },
+
+      init() {
+        if (!this.checkWebGL() || typeof THREE === 'undefined') {
+          State.webglSupported = false;
+          return false;
+        }
+
+        const container = document.getElementById('webgl-container');
+        this.scene = new THREE.Scene();
+        this.scene.background = new THREE.Color(0xBAE6FD);
+        this.scene.fog = new THREE.FogExp2(0xBAE6FD, 0.018);
+
+        this.camera = new THREE.PerspectiveCamera(44, window.innerWidth / window.innerHeight, 0.1, 100);
+        this.camera.position.set(0, 3.2, 11.2);
+        this.camera.lookAt(0, 2.1, 0);
+
+        this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(this.renderer.domElement);
+
+        // Luci morbide e luminose da laboratorio educativo
+        const hemiLight = new THREE.HemisphereLight(0xFFFFFF, 0xCBD5E1, 0.95);
+        hemiLight.position.set(0, 15, 0);
+        this.scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xFFFFFF, 0.85);
+        dirLight.position.set(6, 12, 8);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        this.scene.add(dirLight);
+
+        // Gruppi organizzati
+        this.labGroup = new THREE.Group();
+        this.envGroup = new THREE.Group();
+        this.thermoGroup = new THREE.Group();
+        this.medalGroup = new THREE.Group();
+        this.scene.add(this.labGroup);
+        this.scene.add(this.envGroup);
+        this.scene.add(this.thermoGroup);
+        this.scene.add(this.medalGroup);
+
+        this.buildLaboratoryBase();
+        this.buildRobotScientist();
+        this.setupPointerControls();
+
+        window.addEventListener('resize', () => this.onResize());
+        return true;
+      },
+
+      onResize() {
+        if (!this.camera || !this.renderer) return;
+        this.camera.aspect = window.innerWidth / window.innerHeight;
+        this.camera.updateProjectionMatrix();
+        this.renderer.setSize(window.innerWidth, window.innerHeight);
+      },
+
+      // Base del laboratorio scientifico 3D
+      buildLaboratoryBase() {
+        // Piattaforma circolare principale
+        const platformGeo = new THREE.CylinderGeometry(5.6, 6.0, 0.5, 48);
+        const platformMat = new THREE.MeshStandardMaterial({ color: 0xF8FAFC, roughness: 0.4, metalness: 0.1 });
+        const platform = new THREE.Mesh(platformGeo, platformMat);
+        platform.position.y = -0.25;
+        platform.receiveShadow = true;
+        this.labGroup.add(platform);
+
+        // Anello luminoso azzurro attorno alla pedana
+        const ringGeo = new THREE.TorusGeometry(5.75, 0.12, 16, 64);
+        const ringMat = new THREE.MeshStandardMaterial({ color: 0x0284C7, emissive: 0x0369A1, emissiveIntensity: 0.35 });
+        const ring = new THREE.Mesh(ringGeo, ringMat);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.y = 0.02;
+        this.labGroup.add(ring);
+
+        // Console scientifica laterale sinistra
+        const deskGeo = new THREE.BoxGeometry(1.5, 1.0, 1.0);
+        const deskMat = new THREE.MeshStandardMaterial({ color: 0xE2E8F0, roughness: 0.5 });
+        const desk = new THREE.Mesh(deskGeo, deskMat);
+        desk.position.set(-3.7, 0.5, -1.2);
+        desk.castShadow = true;
+        desk.receiveShadow = true;
+        this.labGroup.add(desk);
+
+        // Beuta colorata sul tavolo
+        const flaskGeo = new THREE.ConeGeometry(0.28, 0.65, 20);
+        const flaskMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, transparent: true, opacity: 0.85 });
+        const flask = new THREE.Mesh(flaskGeo, flaskMat);
+        flask.position.set(-3.7, 1.32, -1.2);
+        this.labGroup.add(flask);
+      },
+
+      // Simpatico Robot-Scienziato 3D animato
+      buildRobotScientist() {
+        this.robotGroup = new THREE.Group();
+        this.robotGroup.position.set(-2.5, 0, 0.6);
+        this.robotGroup.rotation.y = 0.32;
+
+        const whiteCoatMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.35 });
+        const blueMetalMat = new THREE.MeshStandardMaterial({ color: 0x2563EB, roughness: 0.3, metalness: 0.3 });
+        const darkScreenMat = new THREE.MeshStandardMaterial({ color: 0x0F172A, roughness: 0.2 });
+        const cyanGlowMat = new THREE.MeshStandardMaterial({ color: 0x38BDF8, emissive: 0x38BDF8, emissiveIntensity: 0.8 });
+        const goldMat = new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xF59E0B, emissiveIntensity: 0.4 });
+
+        // Base / Ruota di spostamento
+        const baseMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.45, 24), blueMetalMat);
+        baseMesh.position.y = 0.22;
+        baseMesh.castShadow = true;
+        this.robotGroup.add(baseMesh);
+
+        // Busto con camice bianco da scienziato
+        const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.68, 1.25, 24), whiteCoatMat);
+        torsoMesh.position.y = 1.08;
+        torsoMesh.castShadow = true;
+        this.robotGroup.add(torsoMesh);
+
+        // Cravatta azzurra
+        const tieMesh = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.55, 0.08), cyanGlowMat);
+        tieMesh.position.set(0, 1.22, 0.61);
+        this.robotGroup.add(tieMesh);
+
+        // Testa articolata
+        this.robotHead = new THREE.Group();
+        this.robotHead.position.y = 2.15;
+
+        const headBox = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.85, 0.92), whiteCoatMat);
+        headBox.castShadow = true;
+        this.robotHead.add(headBox);
+
+        // Visiera digitale
+        const visor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.55, 0.1), darkScreenMat);
+        visor.position.set(0, 0.02, 0.44);
+        this.robotHead.add(visor);
+
+        // Occhi luminosi
+        const eyeGeo = new THREE.SphereGeometry(0.11, 16, 16);
+        const leftEye = new THREE.Mesh(eyeGeo, cyanGlowMat);
+        leftEye.position.set(-0.22, 0.06, 0.49);
+        const rightEye = new THREE.Mesh(eyeGeo, cyanGlowMat);
+        rightEye.position.set(0.22, 0.06, 0.49);
+        this.robotHead.add(leftEye, rightEye);
+
+        // Sorriso digitale
+        const smileMesh = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.03, 12, 24, Math.PI), cyanGlowMat);
+        smileMesh.rotation.z = Math.PI;
+        smileMesh.position.set(0, -0.08, 0.49);
+        this.robotHead.add(smileMesh);
+
+        // Antennina
+        const antStick = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 12), blueMetalMat);
+        antStick.position.set(0, 0.58, 0);
+        this.robotHead.add(antStick);
+
+        this.robotAntennaBall = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), goldMat);
+        this.robotAntennaBall.position.set(0, 0.78, 0);
+        this.robotHead.add(this.robotAntennaBall);
+
+        this.robotGroup.add(this.robotHead);
+
+        // Braccia articolate
+        this.robotLeftArm = new THREE.Group();
+        this.robotLeftArm.position.set(-0.75, 1.5, 0);
+        const lArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 16), blueMetalMat);
+        lArmMesh.position.y = -0.3;
+        const lHand = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), goldMat);
+        lHand.position.y = -0.7;
+        this.robotLeftArm.add(lArmMesh, lHand);
+        this.robotGroup.add(this.robotLeftArm);
+
+        this.robotRightArm = new THREE.Group();
+        this.robotRightArm.position.set(0.75, 1.5, 0);
+        const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.75, 16), blueMetalMat);
+        rArmMesh.position.y = -0.3;
+        const rHand = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 16), goldMat);
+        rHand.position.y = -0.7;
+        this.robotRightArm.add(rArmMesh, rHand);
+        this.robotGroup.add(this.robotRightArm);
+
+        this.labGroup.add(this.robotGroup);
+      },
+
+      // Crea una texture Canvas ad altissima nitidezza per la scala graduata del termometro 3D
+      createScaleTexture(topLabel = null) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 1024;
+        const ctx = canvas.getContext('2d');
+
+        // Sfondo bianco pulito ad alto contrasto
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Bordo
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 10;
+        ctx.strokeRect(5, 5, canvas.width - 10, canvas.height - 10);
+
+        // Intestazione opzionale (es. TERMOMETRO A: -10 °C)
+        if (topLabel) {
+          ctx.fillStyle = '#0F172A';
+          ctx.fillRect(16, 16, canvas.width - 32, 68);
+          ctx.fillStyle = '#FACC15';
+          ctx.font = '900 32px Nunito, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(topLabel, canvas.width / 2, 60);
+        }
+
+        // Range scala: -20 °C (bottomY = 920) fino a +40 °C (topY = 120) -> 800 px per 60 gradi
+        const minT = -20;
+        const maxT = 40;
+        const topY = 120;
+        const bottomY = 920;
+        const height = bottomY - topY;
+
+        // Fascia azzurra sotto zero per chiarezza visiva
+        const zeroY = bottomY - ((0 - minT) / (maxT - minT)) * height;
+        ctx.fillStyle = '#E0F2FE';
+        ctx.fillRect(15, zeroY, canvas.width - 30, bottomY - zeroY + 25);
+
+        // Linea verde/oro sullo ZERO (0 °C)
+        ctx.fillStyle = '#DCFCE7';
+        ctx.fillRect(15, zeroY - 18, canvas.width - 30, 36);
+        ctx.strokeStyle = '#16A34A';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.moveTo(20, zeroY);
+        ctx.lineTo(canvas.width - 20, zeroY);
+        ctx.stroke();
+
+        // Tacche ogni 1 °C e etichette ogni 5 °C
+        for (let t = minT; t <= maxT; t += 1) {
+          const y = bottomY - ((t - minT) / (maxT - minT)) * height;
+          const isFive = t % 5 === 0;
+          const isZero = t === 0;
+
+          ctx.strokeStyle = isZero ? '#15803D' : (t < 0 ? '#0369A1' : '#1E293B');
+          ctx.lineWidth = isFive ? 6 : 2.5;
+          const tickStart = 175;
+          const tickEnd = isFive ? 235 : 205;
+
+          ctx.beginPath();
+          ctx.moveTo(tickStart, y);
+          ctx.lineTo(tickEnd, y);
+          ctx.stroke();
+
+          if (isFive) {
+            const label = t === 0 ? "0 °C" : (t > 0 ? `+${t} °C` : `−${Math.abs(t)} °C`);
+            ctx.fillStyle = isZero ? '#15803D' : (t < 0 ? '#0369A1' : '#B91C1C');
+            ctx.font = isZero ? '900 38px Nunito, sans-serif' : '900 33px Nunito, sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(label, 250, y + 12);
+          }
+        }
+
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.anisotropy = 4;
+        return texture;
+      },
+
+      // Costruisce un termometro 3D scientifico completo
+      createThermometer3D({ x = 0, y = 0.2, z = 0, scale = 1, initialTemp = 0, headerText = null, isInteractive = false }) {
+        const group = new THREE.Group();
+        group.position.set(x, y, z);
+        group.scale.set(scale, scale, scale);
+
+        // Pannello supporto con scala graduata ad alta risoluzione
+        const boardW = 1.9;
+        const boardH = 4.2;
+        const boardGeo = new THREE.BoxGeometry(boardW, boardH, 0.18);
+        const scaleTex = this.createScaleTexture(headerText);
+        const sideMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4 });
+        const frontMat = new THREE.MeshStandardMaterial({ map: scaleTex, roughness: 0.35 });
+        const boardMesh = new THREE.Mesh(boardGeo, [sideMat, sideMat, sideMat, sideMat, frontMat, sideMat]);
+        boardMesh.position.y = boardH / 2 + 0.35;
+        boardMesh.castShadow = true;
+        boardMesh.receiveShadow = true;
+        group.add(boardMesh);
+
+        // Mappatura esatta tra altezza Y nel gruppo 3D e texture Canvas:
+        // board center Y = 2.45, boardH = 4.2 -> top = 4.55, bottom = 0.35
+        // Nella texture (1024px): topY = 120 (+40°C), bottomY = 920 (-20°C)
+        const boardBottom = 0.35;
+        const minY = boardBottom + ((1024 - 920) / 1024) * boardH; // ~ 0.777 (-20 °C)
+        const maxY = boardBottom + ((1024 - 120) / 1024) * boardH; // ~ 4.058 (+40 °C)
+
+        const tubeX = -0.38;
+        const tubeZ = 0.16;
+
+        // Tubo esterno di vetro trasparente
+        const tubeHeight = (maxY - minY) + 0.45;
+        const glassGeo = new THREE.CylinderGeometry(0.14, 0.14, tubeHeight, 24);
+        const glassMat = new THREE.MeshPhysicalMaterial({
+          color: 0xFFFFFF,
+          transparent: true,
+          opacity: 0.35,
+          roughness: 0.1,
+          metalness: 0.05
+        });
+        const glassTube = new THREE.Mesh(glassGeo, glassMat);
+        glassTube.position.set(tubeX, (minY + maxY) / 2, tubeZ);
+        group.add(glassTube);
+
+        // Bulbo inferiore
+        const bulbMat = new THREE.MeshStandardMaterial({ color: 0x0284C7, roughness: 0.25 });
+        const bulbMesh = new THREE.Mesh(new THREE.SphereGeometry(0.26, 24, 24), bulbMat);
+        bulbMesh.position.set(tubeX, minY - 0.22, tubeZ);
+        group.add(bulbMesh);
+
+        // Colonnina di liquido interna (scalata dinamicamente dal bulbo fino a targetY)
+        const liquidGeo = new THREE.CylinderGeometry(0.10, 0.10, 1, 20);
+        // Spostiamo il pivot alla base del cilindro (y = 0..1)
+        liquidGeo.translate(0, 0.5, 0);
+        const liquidMesh = new THREE.Mesh(liquidGeo, bulbMat);
+        liquidMesh.position.set(tubeX, minY - 0.22, tubeZ);
+        group.add(liquidMesh);
+
+        // Cursore / Anello indicatore ben visibile attorno al livello del liquido
+        const cursorGeo = new THREE.TorusGeometry(0.22, 0.045, 16, 32);
+        const cursorMat = new THREE.MeshStandardMaterial({
+          color: isInteractive ? 0xFACC15 : 0x0F172A,
+          emissive: isInteractive ? 0xF59E0B : 0x000000,
+          emissiveIntensity: isInteractive ? 0.5 : 0
+        });
+        const cursorMesh = new THREE.Mesh(cursorGeo, cursorMat);
+        cursorMesh.rotation.x = Math.PI / 2;
+        cursorMesh.position.set(tubeX, minY, tubeZ);
+        group.add(cursorMesh);
+
+        // Hitbox invisibile ampia per trascinamento touch/mouse nel Livello 3
+        let hitMesh = null;
+        if (isInteractive) {
+          const hitGeo = new THREE.BoxGeometry(2.3, 4.6, 0.8);
+          const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+          hitMesh = new THREE.Mesh(hitGeo, hitMat);
+          hitMesh.position.set(0, boardH / 2 + 0.35, 0.2);
+          group.add(hitMesh);
+        }
+
+        const thermoObj = {
+          group,
+          liquidMesh,
+          bulbMat,
+          cursorMesh,
+          hitMesh,
+          minY,
+          maxY,
+          currentVal: initialTemp,
+          targetVal: initialTemp
+        };
+
+        this.applyThermometerVisual(thermoObj, initialTemp);
+        this.thermoGroup.add(group);
+        this.activeThermometers.push(thermoObj);
+        return thermoObj;
+      },
+
+      applyThermometerVisual(tObj, val) {
+        const clamped = Math.max(-20, Math.min(40, val));
+        const ratio = (clamped - (-20)) / 60;
+        const levelY = tObj.minY + ratio * (tObj.maxY - tObj.minY);
+        const baseBulbY = tObj.minY - 0.22;
+        const colHeight = Math.max(0.05, levelY - baseBulbY);
+
+        tObj.liquidMesh.scale.y = colHeight;
+        tObj.cursorMesh.position.y = levelY;
+
+        // Colore scientifico intuitivo
+        let hexColor = 0x0284C7; // Blu ghiaccio sotto zero
+        if (clamped > 20) hexColor = 0xEF4444; // Rosso caldo
+        else if (clamped >= 10) hexColor = 0xF59E0B; // Arancione/giallo mite
+        else if (clamped >= 0) hexColor = 0x10B981; // Verde/azzurro 0..9 °C
+
+        tObj.bulbMat.color.setHex(hexColor);
+      },
+
+      clearDynamicGroups() {
+        while (this.envGroup.children.length > 0) {
+          this.envGroup.remove(this.envGroup.children[0]);
+        }
+        while (this.thermoGroup.children.length > 0) {
+          this.thermoGroup.remove(this.thermoGroup.children[0]);
+        }
+        while (this.medalGroup.children.length > 0) {
+          this.medalGroup.remove(this.medalGroup.children[0]);
+        }
+        this.activeThermometers = [];
+        this.interactiveThermo = null;
+        this.snowParticles = null;
+        this.sunMesh = null;
+        this.waterMesh = null;
+      },
+
+      // Costruisce gli ambienti 3D del Livello 1
+      buildEnvironment3D(envType) {
+        if (envType === "snow") {
+          this.scene.background = new THREE.Color(0xBAE6FD);
+          this.scene.fog.color.setHex(0xBAE6FD);
+
+          // Terreno innevato
+          const snowGround = new THREE.Mesh(
+            new THREE.CylinderGeometry(5.5, 5.5, 0.12, 48),
+            new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.6 })
+          );
+          snowGround.position.y = 0.05;
+          snowGround.receiveShadow = true;
+          this.envGroup.add(snowGround);
+
+          // Pupazzo di neve 3D a destra
+          const snowman = new THREE.Group();
+          snowman.position.set(2.9, 0.1, 0.4);
+          const sMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.5 });
+          const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.65, 24, 24), sMat);
+          b1.position.y = 0.6;
+          const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 24), sMat);
+          b2.position.y = 1.5;
+          const b3 = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 24), sMat);
+          b3.position.y = 2.15;
+          const scarf = new THREE.Mesh(
+            new THREE.TorusGeometry(0.36, 0.08, 12, 24),
+            new THREE.MeshStandardMaterial({ color: 0xEF4444 })
+          );
+          scarf.rotation.x = Math.PI / 2;
+          scarf.position.y = 1.88;
+          const nose = new THREE.Mesh(
+            new THREE.ConeGeometry(0.06, 0.3, 12),
+            new THREE.MeshStandardMaterial({ color: 0xF97316 })
+          );
+          nose.rotation.x = Math.PI / 2;
+          nose.position.set(0, 2.15, 0.42);
+          snowman.add(b1, b2, b3, scarf, nose);
+          this.envGroup.add(snowman);
+
+          // Abeti innevati
+          [-3.4, 3.6].forEach((px, idx) => {
+            const tree = new THREE.Group();
+            tree.position.set(px, 0.1, idx === 0 ? 1.8 : -1.8);
+            const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.8, 12), new THREE.MeshStandardMaterial({ color: 0x78350F }));
+            trunk.position.y = 0.4;
+            const c1 = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.4, 16), new THREE.MeshStandardMaterial({ color: 0x15803D }));
+            c1.position.y = 1.3;
+            const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.62, 1.1, 16), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
+            c2.position.y = 1.95;
+            tree.add(trunk, c1, c2);
+            this.envGroup.add(tree);
+          });
+
+          // Fiocchi di neve 3D animati
+          this.createSnowParticles(140);
+        } else if (envType === "lake") {
+          this.scene.background = new THREE.Color(0xE0F2FE);
+          this.scene.fog.color.setHex(0xE0F2FE);
+
+          // Lastra di ghiaccio azzurra brillante
+          const iceSheet = new THREE.Mesh(
+            new THREE.CylinderGeometry(5.5, 5.5, 0.14, 48),
+            new THREE.MeshPhysicalMaterial({ color: 0x67E8F9, roughness: 0.12, metalness: 0.1, clearcoat: 1.0 })
+          );
+          iceSheet.position.y = 0.06;
+          this.envGroup.add(iceSheet);
+
+          // Cristalli di ghiaccio 3D
+          const crystalMat = new THREE.MeshPhysicalMaterial({ color: 0xA5F3FC, roughness: 0.15, transparent: true, opacity: 0.85 });
+          const positions = [[2.7, 0.8], [3.4, -0.7], [-3.2, 1.6], [2.2, -2.1]];
+          positions.forEach(([cx, cz]) => {
+            const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.48, 0), crystalMat);
+            crystal.scale.set(0.7, 1.7, 0.7);
+            crystal.position.set(cx, 0.75, cz);
+            this.envGroup.add(crystal);
+          });
+
+          this.createSnowParticles(70);
+        } else if (envType === "room") {
+          this.scene.background = new THREE.Color(0xFEF3C7);
+          this.scene.fog.color.setHex(0xFEF3C7);
+
+          // Tappeto accogliente
+          const rug = new THREE.Mesh(
+            new THREE.CylinderGeometry(5.4, 5.4, 0.1, 48),
+            new THREE.MeshStandardMaterial({ color: 0xFDE68A, roughness: 0.8 })
+          );
+          rug.position.y = 0.04;
+          this.envGroup.add(rug);
+
+          // Tavolino e lampada calda a destra
+          const table = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.95, 0.95, 0.12, 24),
+            new THREE.MeshStandardMaterial({ color: 0xB45309 })
+          );
+          table.position.set(2.9, 1.05, 0.4);
+          const leg = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.14, 0.2, 1.0, 16),
+            new THREE.MeshStandardMaterial({ color: 0x78350F })
+          );
+          leg.position.set(2.9, 0.5, 0.4);
+          const lampShade = new THREE.Mesh(
+            new THREE.ConeGeometry(0.45, 0.55, 20),
+            new THREE.MeshStandardMaterial({ color: 0xF59E0B, emissive: 0xF59E0B, emissiveIntensity: 0.45 })
+          );
+          lampShade.position.set(2.9, 1.65, 0.4);
+          this.envGroup.add(table, leg, lampShade);
+        } else if (envType === "beach") {
+          this.scene.background = new THREE.Color(0x7DD3FC);
+          this.scene.fog.color.setHex(0x7DD3FC);
+
+          // Sabbia dorata
+          const sand = new THREE.Mesh(
+            new THREE.CylinderGeometry(5.5, 5.5, 0.12, 48),
+            new THREE.MeshStandardMaterial({ color: 0xFDE047, roughness: 0.85 })
+          );
+          sand.position.y = 0.05;
+          this.envGroup.add(sand);
+
+          // Mare azzurro attorno
+          this.waterMesh = new THREE.Mesh(
+            new THREE.RingGeometry(5.5, 16, 48),
+            new THREE.MeshStandardMaterial({ color: 0x0284C7, roughness: 0.25 })
+          );
+          this.waterMesh.rotation.x = -Math.PI / 2;
+          this.waterMesh.position.y = 0.02;
+          this.envGroup.add(this.waterMesh);
+
+          // Sole 3D splendente
+          this.sunMesh = new THREE.Group();
+          this.sunMesh.position.set(3.2, 3.8, -1.5);
+          const sunCore = new THREE.Mesh(
+            new THREE.SphereGeometry(0.65, 24, 24),
+            new THREE.MeshStandardMaterial({ color: 0xFACC15, emissive: 0xF59E0B, emissiveIntensity: 0.7 })
+          );
+          this.sunMesh.add(sunCore);
+          for (let i = 0; i < 8; i++) {
+            const ray = new THREE.Mesh(
+              new THREE.ConeGeometry(0.12, 0.45, 10),
+              new THREE.MeshStandardMaterial({ color: 0xF97316, emissive: 0xEA580C, emissiveIntensity: 0.5 })
+            );
+            const angle = (i / 8) * Math.PI * 2;
+            ray.position.set(Math.cos(angle) * 0.95, Math.sin(angle) * 0.95, 0);
+            ray.rotation.z = angle - Math.PI / 2;
+            this.sunMesh.add(ray);
+          }
+          this.envGroup.add(this.sunMesh);
+
+          // Ombrellone da spiaggia
+          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 12), new THREE.MeshStandardMaterial({ color: 0xFFFFFF }));
+          pole.position.set(2.8, 1.2, 0.7);
+          const canopy = new THREE.Mesh(new THREE.ConeGeometry(1.25, 0.65, 16), new THREE.MeshStandardMaterial({ color: 0xEF4444 }));
+          canopy.position.set(2.8, 2.35, 0.7);
+          this.envGroup.add(pole, canopy);
+        }
+      },
+
+      createSnowParticles(count) {
+        const geo = new THREE.BufferGeometry();
+        const positions = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          positions[i * 3] = (Math.random() - 0.5) * 11;
+          positions[i * 3 + 1] = Math.random() * 6.5;
+          positions[i * 3 + 2] = (Math.random() - 0.5) * 11;
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        const mat = new THREE.PointsMaterial({ color: 0xFFFFFF, size: 0.16 });
+        this.snowParticles = new THREE.Points(geo, mat);
+        this.envGroup.add(this.snowParticles);
+      },
+
+      // Carica la scena 3D corrispondente alla missione corrente
+      loadMissionScene(mission) {
+        if (!this.scene) return;
+        this.clearDynamicGroups();
+        this.robotMood = "idle";
+
+        if (mission.type === "level1") {
+          this.buildEnvironment3D(mission.env);
+          this.createThermometer3D({
+            x: 0.25,
+            y: 0.15,
+            z: 0.2,
+            scale: 1.02,
+            initialTemp: mission.temp,
+            headerText: mission.tempText,
+            isInteractive: false
+          });
+        } else if (mission.type === "level2") {
+          this.scene.background = new THREE.Color(0xE0E7FF);
+          this.scene.fog.color.setHex(0xE0E7FF);
+
+          // Due grandi termometri 3D affiancati
+          this.createThermometer3D({
+            x: -0.25,
+            y: 0.15,
+            z: 0.3,
+            scale: 0.96,
+            initialTemp: mission.tempA,
+            headerText: `A: ${formatTemp(mission.tempA)}`,
+            isInteractive: false
+          });
+          this.createThermometer3D({
+            x: 2.35,
+            y: 0.15,
+            z: 0.3,
+            scale: 0.96,
+            initialTemp: mission.tempB,
+            headerText: `B: ${formatTemp(mission.tempB)}`,
+            isInteractive: false
+          });
+        } else if (mission.type === "level3") {
+          this.scene.background = new THREE.Color(0xECFDF5);
+          this.scene.fog.color.setHex(0xECFDF5);
+
+          // Grande termometro 3D interattivo al centro
+          this.interactiveThermo = this.createThermometer3D({
+            x: 0.7,
+            y: 0.15,
+            z: 0.4,
+            scale: 1.12,
+            initialTemp: mission.startTemp,
+            headerText: `OBIETTIVO: ${mission.targetLabel}`,
+            isInteractive: true
+          });
+        }
+      },
+
+      // Grande medaglia dorata 3D rotante finale
+      showVictoryMedal3D() {
+        if (!this.scene) return;
+        this.clearDynamicGroups();
+        this.scene.background = new THREE.Color(0xFEF9C3);
+        this.scene.fog.color.setHex(0xFEF9C3);
+        this.robotMood = "celebrate";
+
+        const goldMat = new THREE.MeshStandardMaterial({
+          color: 0xFACC15,
+          metalness: 0.65,
+          roughness: 0.2,
+          emissive: 0xF59E0B,
+          emissiveIntensity: 0.25
+        });
+
+        // Disco medaglia
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.45, 0.22, 48), goldMat);
+        disc.rotation.x = Math.PI / 2;
+        disc.position.y = 2.6;
+        this.medalGroup.add(disc);
+
+        // Stella in rilievo al centro
+        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), new THREE.MeshStandardMaterial({
+          color: 0xFFFFFF,
+          emissive: 0xFDE047,
+          emissiveIntensity: 0.5
+        }));
+        star.scale.set(1, 1, 0.35);
+        star.position.set(0, 2.6, 0.12);
+        this.medalGroup.add(star);
+
+        // Nastro azzurro
+        const ribbonLeft = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.5, 0.08), new THREE.MeshStandardMaterial({ color: 0x0284C7 }));
+        ribbonLeft.position.set(-0.45, 4.1, -0.05);
+        ribbonLeft.rotation.z = 0.25;
+        const ribbonRight = new THREE.Mesh(new THREE.BoxGeometry(0.45, 1.5, 0.08), new THREE.MeshStandardMaterial({ color: 0xEF4444 }));
+        ribbonRight.position.set(0.45, 4.1, -0.05);
+        ribbonRight.rotation.z = -0.25;
+        this.medalGroup.add(ribbonLeft, ribbonRight);
+
+        this.medalGroup.position.set(0.7, 0.2, 0.6);
+      },
+
+      // Interazioni Mouse & Touch (Trascinamento termometro 3D + esplorazione dolce laboratorio)
+      setupPointerControls() {
+        const dom = this.renderer.domElement;
+
+        const updatePointerNDC = (clientX, clientY) => {
+          this.pointer.x = (clientX / window.innerWidth) * 2 - 1;
+          this.pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+        };
+
+        const computeThermoFromRay = () => {
+          if (!this.interactiveThermo || !this.interactiveThermo.hitMesh || State.answered) return;
+          this.raycaster.setFromCamera(this.pointer, this.camera);
+          const hits = this.raycaster.intersectObject(this.interactiveThermo.hitMesh);
+          if (hits.length > 0) {
+            const localPt = this.interactiveThermo.group.worldToLocal(hits[0].point.clone());
+            const minY = this.interactiveThermo.minY;
+            const maxY = this.interactiveThermo.maxY;
+            const clampedY = Math.max(minY, Math.min(maxY, localPt.y));
+            const ratio = (clampedY - minY) / (maxY - minY);
+            const rawTemp = -20 + ratio * 60;
+            const snapped = Math.round(rawTemp / 5) * 5;
+            if (snapped !== State.userTemp) {
+              setInteractiveTemperature(snapped, false);
+            }
+          }
+        };
+
+        dom.addEventListener('pointerdown', (e) => {
+          this.lastPointerX = e.clientX;
+          this.lastPointerY = e.clientY;
+          updatePointerNDC(e.clientX, e.clientY);
+
+          // Controlla prima se Giuseppe ha toccato il termometro 3D interattivo
+          if (this.interactiveThermo && this.interactiveThermo.hitMesh && !State.answered) {
+            this.raycaster.setFromCamera(this.pointer, this.camera);
+            const hits = this.raycaster.intersectObject(this.interactiveThermo.hitMesh);
+            if (hits.length > 0) {
+              this.isDraggingThermo = true;
+              computeThermoFromRay();
+              return;
+            }
+          }
+
+          this.isDraggingOrbit = true;
+        });
+
+        dom.addEventListener('pointermove', (e) => {
+          if (this.isDraggingThermo) {
+            updatePointerNDC(e.clientX, e.clientY);
+            computeThermoFromRay();
+            return;
+          }
+          if (this.isDraggingOrbit) {
+            const dx = e.clientX - this.lastPointerX;
+            const dy = e.clientY - this.lastPointerY;
+            this.lastPointerX = e.clientX;
+            this.lastPointerY = e.clientY;
+            this.targetYaw = Math.max(-0.55, Math.min(0.55, this.targetYaw - dx * 0.004));
+            this.targetPitch = Math.max(0.05, Math.min(0.38, this.targetPitch + dy * 0.003));
+          }
+        });
+
+        const endPointer = () => {
+          if (this.isDraggingThermo) {
+            this.isDraggingThermo = false;
+            SpeechController.speak(formatTemp(State.userTemp), false);
+          }
+          this.isDraggingOrbit = false;
+        };
+
+        dom.addEventListener('pointerup', endPointer);
+        dom.addEventListener('pointercancel', endPointer);
+      },
+
+      animate() {
+        requestAnimationFrame(() => this.animate());
+        if (!this.renderer || !this.scene || !this.camera) return;
+
+        const t = this.clock.getElapsedTime();
+
+        // Smorzamento camera orbitale
+        this.camYaw += (this.targetYaw - this.camYaw) * 0.08;
+        this.camPitch += (this.targetPitch - this.camPitch) * 0.08;
+        const radius = 11.2;
+        this.camera.position.x = Math.sin(this.camYaw) * radius;
+        this.camera.position.z = Math.cos(this.camYaw) * radius;
+        this.camera.position.y = 2.0 + Math.sin(this.camPitch) * 6.5;
+        this.camera.lookAt(0, 2.1, 0);
+
+        // Animazione Robot-Scienziato fluida e calma
+        if (this.robotGroup) {
+          this.robotHead.rotation.y = Math.sin(t * 1.4) * 0.12;
+          this.robotAntennaBall.scale.setScalar(1 + Math.sin(t * 4) * 0.12);
+
+          if (this.robotMood === "celebrate") {
+            this.robotGroup.position.y = Math.abs(Math.sin(t * 5)) * 0.35;
+            this.robotLeftArm.rotation.z = 2.4 + Math.sin(t * 8) * 0.3;
+            this.robotRightArm.rotation.z = -2.4 - Math.sin(t * 8) * 0.3;
+          } else if (this.robotMood === "encourage") {
+            this.robotGroup.position.y = 0;
+            this.robotRightArm.rotation.z = -1.2 + Math.sin(t * 4) * 0.25;
+            this.robotLeftArm.rotation.z = 0.2;
+          } else {
+            this.robotGroup.position.y = Math.sin(t * 2) * 0.04;
+            this.robotLeftArm.rotation.z = 0.15 + Math.sin(t * 1.8) * 0.08;
+            this.robotRightArm.rotation.z = -0.35 + Math.cos(t * 1.8) * 0.12;
+          }
+        }
+
+        // Animazione neve 3D
+        if (this.snowParticles) {
+          const pos = this.snowParticles.geometry.attributes.position;
+          for (let i = 0; i < pos.count; i++) {
+            let y = pos.getY(i) - 0.022;
+            if (y < 0.1) y = 6.5;
+            pos.setY(i, y);
+          }
+          pos.needsUpdate = true;
+        }
+
+        // Animazione sole spiaggia
+        if (this.sunMesh) {
+          this.sunMesh.rotation.z = t * 0.4;
+        }
+
+        // Animazione medaglia d'oro finale
+        if (this.medalGroup && this.medalGroup.children.length > 0) {
+          this.medalGroup.rotation.y = Math.sin(t * 1.5) * 0.45;
+          this.medalGroup.position.y = 0.2 + Math.sin(t * 2.2) * 0.12;
+        }
+
+        // Aggiornamento fluido colonnine termometri 3D
+        this.activeThermometers.forEach(tObj => {
+          if (Math.abs(tObj.targetVal - tObj.currentVal) > 0.05) {
+            tObj.currentVal += (tObj.targetVal - tObj.currentVal) * 0.18;
+            this.applyThermometerVisual(tObj, tObj.currentVal);
+          }
+        });
+
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+
+    /* ==========================================================================
+       6. GESTIONE INTERFACCIA UI E FLUSSO DEL GIOCO
+       ========================================================================== */
+    function renderUI() {
+      const topBar = document.getElementById('top-bar');
+      const centerOverlay = document.getElementById('center-overlay');
+      const bottomHud = document.getElementById('bottom-hud');
+
+      // Messaggio chiaro se WebGL non fosse supportato
+      if (!State.webglSupported) {
+        topBar.classList.add('hidden');
+        bottomHud.classList.add('hidden');
+        centerOverlay.innerHTML = `
+          <div class="interactive-panel bg-white border-4 border-red-500 rounded-3xl p-6 text-center shadow-2xl">
+            <h1 class="font-game font-bold text-2xl sm:text-3xl text-red-700 mb-3">
+              ⚠️ GRAFICA 3D WEBGL NON DISPONIBILE
+            </h1>
+            <p class="font-extrabold text-base sm:text-lg text-slate-800">
+              IL TUO BROWSER HA BLOCCATO WEBGL. APRI QUESTO FILE CON SAFARI O CHROME AGGIORNATI SU MAC, PC O TABLET.
+            </p>
+          </div>
+        `;
+        return;
+      }
+
+      if (State.phase === "start") {
+        topBar.classList.add('hidden');
+        bottomHud.classList.add('hidden');
+        centerOverlay.innerHTML = `
+          <div class="interactive-panel bg-white/95 backdrop-blur-md border-4 border-sky-500 rounded-3xl p-6 sm:p-9 text-center shadow-2xl pop-in max-w-2xl mx-3">
+            <div class="inline-block bg-amber-400 text-slate-950 font-game font-bold text-xs sm:text-sm px-4 py-1 rounded-full border-2 border-amber-600 mb-2">
+              LABORATORIO SCIENTIFICO 3D INTERATTIVO
+            </div>
+            <h1 class="font-game font-bold text-3xl sm:text-5xl text-sky-950 leading-tight mb-3">
+              SUPER GIUSEPPE<br>
+              <span class="text-orange-500">LA MISSIONE DEL TERMOMETRO</span>
+            </h1>
+            <p class="font-extrabold text-base sm:text-xl text-slate-800 mb-6 leading-snug">
+              CIAO GIUSEPPE! ESPLORA IL LABORATORIO 3D CON IL TUO ROBOT-SCIENZIATO E SCOPRI IL CALDO, IL FREDDO E I GRADI CELSIUS!
+            </p>
+            <button onclick="activateAudioAndStart()" class="btn-game pulse-start w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 text-white font-game font-bold text-2xl sm:text-3xl px-8 py-5 rounded-3xl border-b-8 border-emerald-700 shadow-xl flex items-center justify-center gap-3 mx-auto">
+              <span>ATTIVA AUDIO E INIZIA</span>
+              <span class="text-3xl">🔊🚀</span>
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      if (State.phase === "victory") {
+        topBar.classList.add('hidden');
+        bottomHud.classList.add('hidden');
+        centerOverlay.innerHTML = `
+          <div class="interactive-panel bg-white/95 backdrop-blur-md border-4 border-amber-400 rounded-3xl p-6 sm:p-8 text-center shadow-2xl pop-in max-w-2xl mx-3 mt-36 sm:mt-44">
+            <div class="inline-block bg-amber-300 text-amber-950 font-game font-bold text-sm sm:text-base px-4 py-1 rounded-full border-2 border-amber-600 mb-2">
+              MEDAGLIA D'ORO CONQUISTATA! ⭐⭐⭐
+            </div>
+            <h1 class="font-game font-bold text-2xl sm:text-4xl text-sky-950 leading-tight mb-4">
+              COMPLIMENTI GIUSEPPE!<br>
+              <span class="text-amber-600">SEI UN VERO SCIENZIATO DELLE TEMPERATURE!</span>
+            </h1>
+            <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+              <button onclick="replayVoicePrompt()" class="btn-game w-full sm:w-auto bg-indigo-600 hover:bg-indigo-500 text-white font-game font-bold text-xl px-6 py-4 rounded-2xl border-b-6 border-indigo-800 shadow-lg flex items-center justify-center gap-2">
+                <span>RIASCOLTA</span>
+                <span>🔊</span>
+              </button>
+              <button onclick="restartGame()" class="btn-game w-full sm:w-auto bg-emerald-500 hover:bg-emerald-400 text-white font-game font-bold text-2xl px-8 py-4 rounded-2xl border-b-6 border-emerald-700 shadow-xl flex items-center justify-center gap-2">
+                <span>GIOCA ANCORA</span>
+                <span>🔄</span>
+              </button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // FASE DI GIOCO ATTIVA
+      centerOverlay.innerHTML = "";
+      topBar.classList.remove('hidden');
+      bottomHud.classList.remove('hidden');
+
+      const m = MISSIONS[State.missionIndex];
+      document.getElementById('badge-level').textContent = `LIVELLO ${m.level}`;
+      document.getElementById('badge-step').textContent = `MISSIONE ${State.missionIndex + 1} DI ${MISSIONS.length}`;
+      document.getElementById('badge-stars').textContent = State.stars;
+
+      const boxStyle = State.answered
+        ? "bg-emerald-50/95 border-emerald-500"
+        : State.feedbackStatus === "retry"
+        ? "bg-amber-50/95 border-amber-500 gentle-shake"
+        : "bg-white/95 border-sky-500";
+
+      const messageToDisplay = State.feedbackText || m.question;
+
+      let controlsHTML = "";
+      if (m.type === "level1" || m.type === "level2") {
+        const gridCols = m.options.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2";
+        controlsHTML = `
+          <div class="grid ${gridCols} gap-2.5 sm:gap-3">
+            ${m.options.map((opt, idx) => {
+              const highlight = State.answered && opt.correct ? "ring-4 ring-emerald-400 scale-[1.02]" : "";
+              return `
+                <button
+                  onclick="selectOption('${opt.id}')"
+                  ${State.answered ? "disabled" : ""}
+                  class="btn-game ${opt.color} ${highlight} font-game font-bold text-lg sm:text-2xl py-3.5 sm:py-4 px-4 rounded-2xl border-b-6 shadow-lg flex items-center justify-center gap-2.5">
+                  ${opt.icon ? `<span class="text-2xl sm:text-3xl">${opt.icon}</span>` : ""}
+                  <span>${opt.text}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+      } else if (m.type === "level3") {
+        controlsHTML = `
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-stretch">
+            <!-- DISPLAY VALORE ATTUALE -->
+            <div class="sm:col-span-3 bg-slate-900 text-white border-3 border-slate-700 rounded-2xl px-3 py-2 flex flex-col items-center justify-center">
+              <span class="text-[11px] font-bold text-sky-300">VALORE ATTUALE:</span>
+              <span class="font-game font-bold text-2xl sm:text-3xl text-yellow-300">${formatTemp(State.userTemp)}</span>
+            </div>
+
+            <!-- PULSANTI +5 / -5 -->
+            <div class="sm:col-span-5 grid grid-cols-2 gap-2">
+              <button
+                onclick="stepInteractiveTemp(-5)"
+                ${State.answered ? "disabled" : ""}
+                class="btn-game bg-sky-600 hover:bg-sky-500 text-white font-game font-bold text-lg sm:text-xl py-3 px-2 rounded-2xl border-b-4 border-sky-800 shadow-md">
+                ⬇️ SCENDI −5 °C
+              </button>
+              <button
+                onclick="stepInteractiveTemp(5)"
+                ${State.answered ? "disabled" : ""}
+                class="btn-game bg-orange-500 hover:bg-orange-400 text-white font-game font-bold text-lg sm:text-xl py-3 px-2 rounded-2xl border-b-4 border-orange-700 shadow-md">
+                ⬆️ SALI +5 °C
+              </button>
+            </div>
+
+            <!-- CONTROLLA LIVELLO -->
+            <div class="sm:col-span-4">
+              <button
+                onclick="verifyInteractiveTemp()"
+                ${State.answered ? "disabled" : ""}
+                class="btn-game w-full h-full bg-emerald-600 hover:bg-emerald-500 text-white font-game font-bold text-xl sm:text-2xl py-3 px-4 rounded-2xl border-b-6 border-emerald-800 shadow-lg flex items-center justify-center gap-2">
+                <span>CONTROLLA LIVELLO</span>
+                <span>✅</span>
+              </button>
+            </div>
+          </div>
+        `;
+      }
+
+      bottomHud.innerHTML = `
+        <!-- FUMETTO DEL ROBOT-SCIENZIATO -->
+        <div class="${boxStyle} backdrop-blur-md border-4 rounded-3xl px-4 py-3 shadow-xl flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div class="flex-1 text-center sm:text-left">
+            <div class="text-xs font-black text-sky-700">${m.levelName} ${m.sceneLabel ? `• ${m.sceneLabel}` : ""}</div>
+            <div class="font-game font-bold text-lg sm:text-2xl text-slate-950 leading-snug">
+              🤖 ${messageToDisplay}
+            </div>
+          </div>
+
+          ${State.answered ? `
+            <button onclick="goNextMission()" class="btn-game w-full sm:w-auto flex-shrink-0 bg-emerald-500 hover:bg-emerald-400 text-white font-game font-bold text-xl sm:text-2xl px-7 py-3.5 rounded-2xl border-b-6 border-emerald-700 shadow-lg flex items-center justify-center gap-2 pop-in">
+              <span>AVANTI</span>
+              <span class="text-2xl">➡️</span>
+            </button>
+          ` : ""}
+        </div>
+
+        <!-- PULSANTI RISPOSTA / CONTROLLI -->
+        ${controlsHTML}
+      `;
+    }
+
+    /* ==========================================================================
+       7. AZIONI DI GIOCO E CONTROLLO RISPOSTE
+       ========================================================================== */
+    function activateAudioAndStart() {
+      // 1. Sblocco audio Web Audio API e sintesi vocale SINCRONAMENTE dentro il click!
+      GentleAudio.unlock();
+      State.phase = "play";
+      State.missionIndex = 0;
+      State.stars = 0;
+      State.answered = false;
+      State.feedbackText = "";
+      State.feedbackStatus = "neutral";
+
+      const firstMission = MISSIONS[0];
+      if (firstMission.type === "level3") {
+        State.userTemp = firstMission.startTemp;
+      }
+
+      World3D.loadMissionScene(firstMission);
+      renderUI();
+
+      // Lettura immediata sincrona nel gesto dell'utente (cruciale per Safari/Mac/iPad)
+      const introAndFirst = `BENVENUTO GIUSEPPE NEL LABORATORIO 3D! ${buildFullMissionSpeech(firstMission)}`;
+      SpeechController.unlockAndSpeak(introAndFirst);
+    }
+
+    function restartGame() {
+      activateAudioAndStart();
+    }
+
+    function replayVoicePrompt() {
+      GentleAudio.unlock();
+      if (SpeechController.lastFullText) {
+        SpeechController.speak(SpeechController.lastFullText, false, true);
+      }
+    }
+
+    function toggleVoiceSpeed() {
+      SpeechController.slowMode = !SpeechController.slowMode;
+      const btn = document.getElementById('btn-speed');
+      btn.textContent = SpeechController.slowMode ? "VOCE: LENTA" : "VOCE: NORMALE";
+      SpeechController.speak(SpeechController.slowMode ? "VOCE LENTA" : "VOCE NORMALE", false, true);
+    }
+
+    function resetCameraView() {
+      World3D.targetYaw = 0;
+      World3D.targetPitch = 0.16;
+    }
+
+    function selectOption(optId) {
+      if (State.answered) return;
+      const m = MISSIONS[State.missionIndex];
+      const opt = m.options.find(o => o.id === optId);
+      if (!opt) return;
+
+      if (opt.correct) {
+        State.answered = true;
+        State.stars += 1;
+        State.feedbackText = m.successSpeech;
+        State.feedbackStatus = "success";
+        World3D.robotMood = "celebrate";
+        GentleAudio.playSuccess();
+        renderUI();
+        SpeechController.speak(m.successSpeech, true, true);
+      } else {
+        State.feedbackText = m.retrySpeech;
+        State.feedbackStatus = "retry";
+        World3D.robotMood = "encourage";
+        GentleAudio.playRetry();
+        renderUI();
+        SpeechController.speak(m.retrySpeech, false, true);
+      }
+    }
+
+    function setInteractiveTemperature(newTemp, speakValue = true) {
+      if (State.answered) return;
+      const clamped = Math.max(-20, Math.min(40, Math.round(newTemp / 5) * 5));
+      State.userTemp = clamped;
+      if (World3D.interactiveThermo) {
+        World3D.interactiveThermo.targetVal = clamped;
+      }
+      GentleAudio.playStepTick();
+      renderUI();
+      if (speakValue) {
+        SpeechController.speak(formatTemp(clamped), false, true);
+      }
+    }
+
+    function stepInteractiveTemp(delta) {
+      setInteractiveTemperature(State.userTemp + delta, true);
+    }
+
+    function verifyInteractiveTemp() {
+      if (State.answered) return;
+      const m = MISSIONS[State.missionIndex];
+      if (State.userTemp === m.targetTemp) {
+        State.answered = true;
+        State.stars += 1;
+        State.feedbackText = m.successSpeech;
+        State.feedbackStatus = "success";
+        World3D.robotMood = "celebrate";
+        GentleAudio.playSuccess();
+        renderUI();
+        SpeechController.speak(m.successSpeech, true, true);
+      } else {
+        const dirHint = State.userTemp < m.targetTemp ? "DEVI SALIRE PIÙ IN ALTO" : "DEVI SCENDERE PIÙ IN BASSO";
+        const msg = `SEI A ${formatTemp(State.userTemp)}. ${dirHint} FINO A ${m.targetLabel}. RIPROVA GIUSEPPE!`;
+        State.feedbackText = msg;
+        State.feedbackStatus = "retry";
+        World3D.robotMood = "encourage";
+        GentleAudio.playRetry();
+        renderUI();
+        SpeechController.speak(msg, false, true);
+      }
+    }
+
+    function goNextMission() {
+      if (State.missionIndex + 1 < MISSIONS.length) {
+        State.missionIndex += 1;
+        State.answered = false;
+        State.feedbackText = "";
+        State.feedbackStatus = "neutral";
+
+        const nextM = MISSIONS[State.missionIndex];
+        if (nextM.type === "level3") {
+          State.userTemp = nextM.startTemp;
+        }
+
+        World3D.loadMissionScene(nextM);
+        renderUI();
+        SpeechController.speak(buildFullMissionSpeech(nextM), true, true);
+      } else {
+        State.phase = "victory";
+        World3D.showVictoryMedal3D();
+        renderUI();
+        GentleAudio.playSuccess();
+        const victoryText = "COMPLIMENTI GIUSEPPE! SEI UN VERO SCIENZIATO DELLE TEMPERATURE!";
+        SpeechController.speak(victoryText, true, true);
+      }
+    }
+
+    /* ==========================================================================
+       8. INIZIALIZZAZIONE ALL'APERTURA DELLA PAGINA
+       ========================================================================== */
+    window.onload = function () {
+      SpeechController.init();
+      const ok = World3D.init();
+      if (ok) {
+        // Mostra subito il laboratorio 3D vivo anche dietro la schermata iniziale
+        World3D.buildEnvironment3D("room");
+        World3D.createThermometer3D({
+          x: 0.4,
+          y: 0.15,
+          z: 0.2,
+          scale: 1.0,
+          initialTemp: 20,
+          headerText: "+20 °C",
+          isInteractive: false
+        });
+        World3D.animate();
+      }
+      renderUI();
+    };
+  </script>
+</body>
+</html>
